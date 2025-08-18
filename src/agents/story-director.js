@@ -1,5 +1,6 @@
 const { messageLLM, AI_MODELS } = require('../utils/llm');
 const { insertIntoTemplate } = require('../utils/template');
+const { logger } = require('../utils/logger');
 const { z } = require('zod');
 
 /**
@@ -19,8 +20,9 @@ const DirectorResponseSchema = z.object({
  * Evaluates story context and determines if additional agents should be inserted
  */
 class StoryDirector {
-  constructor() {
+  constructor(options = {}) {
     this.name = 'story-director';
+    this.logger = options.logger || logger;
   }
 
   /**
@@ -69,13 +71,24 @@ class StoryDirector {
 
     const prompt = insertIntoTemplate(template, variables);
     
-    const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT4, {
-      temperature: 0.3,
-      maxTokens: 500,
-      systemPrompt: "You are a story director AI that makes decisions about narrative flow. Always respond with valid JSON."
-    });
+    try {
+      this.logger.info(`Story Director evaluating: ${context.decision_point}`);
+      
+      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT4, {
+        temperature: 0.3,
+        maxTokens: 500,
+        systemPrompt: "You are a story director AI that makes decisions about narrative flow. Always respond with valid JSON."
+      });
 
-    return this.parseDirectorResponse(response);
+      const result = this.parseDirectorResponse(response);
+      
+      this.logger.info(`Director decision: ${result.reason}`);
+      
+      return result;
+    } catch (error) {
+      this.logger.error('Story Director evaluation', error);
+      throw error;
+    }
   }
 
   /**
@@ -92,14 +105,16 @@ class StoryDirector {
       const parsed = JSON.parse(jsonStr);
       return DirectorResponseSchema.parse(parsed);
     } catch (error) {
-      console.error('Failed to parse director response:', error.message);
+      this.logger.error('Failed to parse director response', error);
       // Return safe default
-      return {
+      const defaultResponse = {
         continue_flow: true,
         insert_agents: [],
         reason: 'Failed to parse director response, continuing with default flow',
         priority: 'medium'
       };
+      this.logger.info('Using default director response', defaultResponse);
+      return defaultResponse;
     }
   }
 

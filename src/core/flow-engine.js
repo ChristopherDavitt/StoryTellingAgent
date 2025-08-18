@@ -1,4 +1,5 @@
 const _ = require('lodash');
+const { logger } = require('../utils/logger');
 
 /**
  * FlowEngine - Orchestrates the execution of story generation flows
@@ -9,11 +10,13 @@ class FlowEngine {
    * Initialize the flow engine
    * @param {AgentRegistry} agentRegistry - Registry containing all available agents
    * @param {StoryDirector} storyDirector - Director agent for making flow decisions
+   * @param {Object} options - Configuration options
    */
-  constructor(agentRegistry, storyDirector) {
+  constructor(agentRegistry, storyDirector, options = {}) {
     this.agentRegistry = agentRegistry;
     this.storyDirector = storyDirector;
     this.executionContext = {};
+    this.logger = options.logger || logger;
   }
 
   /**
@@ -25,29 +28,42 @@ class FlowEngine {
   async executeFlow(flowDefinition, initialContext = {}) {
     this.executionContext = { ...initialContext };
     const results = [];
+    const startTime = Date.now();
 
-    for (let i = 0; i < flowDefinition.steps.length; i++) {
-      const step = flowDefinition.steps[i];
-      
-      if (this.isDecisionPoint(step)) {
-        const insertedSteps = await this.handleDecisionPoint(step, i);
-        if (insertedSteps.length > 0) {
-          // Execute inserted agents dynamically
-          for (const insertedStep of insertedSteps) {
-            const result = await this.executeAgent(insertedStep);
-            results.push(result);
+    // Log flow start
+    this.logger.flowStart(flowDefinition.name || 'unknown-flow', initialContext);
+
+    try {
+      for (let i = 0; i < flowDefinition.steps.length; i++) {
+        const step = flowDefinition.steps[i];
+        
+        if (this.isDecisionPoint(step)) {
+          const insertedSteps = await this.handleDecisionPoint(step, i);
+          if (insertedSteps.length > 0) {
+            // Execute inserted agents dynamically
+            for (const insertedStep of insertedSteps) {
+              const result = await this.executeAgent(insertedStep);
+              results.push(result);
+            }
           }
+        } else {
+          const result = await this.executeAgent(step);
+          results.push(result);
         }
-      } else {
-        const result = await this.executeAgent(step);
-        results.push(result);
       }
-    }
 
-    return {
-      results,
-      finalContext: this.executionContext
-    };
+      const duration = Date.now() - startTime;
+      this.logger.flowEnd(flowDefinition.name || 'unknown-flow', this.executionContext, results);
+      this.logger.info(`Total execution time: ${duration}ms`);
+
+      return {
+        results,
+        finalContext: this.executionContext
+      };
+    } catch (error) {
+      this.logger.error(`Flow execution: ${flowDefinition.name}`, error);
+      throw error;
+    }
   }
 
   /**
@@ -73,14 +89,21 @@ class FlowEngine {
       executed_results: this.executionContext.results || []
     };
 
-    const directorResponse = await this.storyDirector.evaluate(directorInput);
-    
-    if (directorResponse.continue_flow && directorResponse.insert_agents) {
-      console.log(`Decision Point ${decisionPoint}: Inserting agents:`, directorResponse.insert_agents);
-      return directorResponse.insert_agents;
-    }
+    try {
+      const directorResponse = await this.storyDirector.evaluate(directorInput);
+      
+      // Log decision point evaluation
+      this.logger.decisionPoint(decisionPoint, directorResponse);
+      
+      if (directorResponse.continue_flow && directorResponse.insert_agents) {
+        return directorResponse.insert_agents;
+      }
 
-    return [];
+      return [];
+    } catch (error) {
+      this.logger.error(`Decision point ${decisionPoint}`, error);
+      return [];
+    }
   }
 
   /**
@@ -91,7 +114,9 @@ class FlowEngine {
    */
   async executeAgent(agentName, additionalContext = {}) {
     if (!this.agentRegistry.hasAgent(agentName)) {
-      throw new Error(`Agent '${agentName}' not found in registry`);
+      const error = new Error(`Agent '${agentName}' not found in registry`);
+      this.logger.error(`Agent execution`, error);
+      throw error;
     }
 
     const agent = this.agentRegistry.getAgent(agentName);
@@ -100,10 +125,13 @@ class FlowEngine {
       ...additionalContext
     };
 
-    console.log(`Executing agent: ${agentName}`);
+    // Log agent start
+    this.logger.agentStart(agentName, agentContext);
+    const startTime = Date.now();
     
     try {
       const result = await agent.execute(agentContext);
+      const duration = Date.now() - startTime;
       
       // Update execution context with result
       this.executionContext = {
@@ -113,13 +141,16 @@ class FlowEngine {
         last_result: result
       };
 
+      // Log agent completion
+      this.logger.agentEnd(agentName, result, duration);
+
       return {
         agent: agentName,
         result: result,
         timestamp: new Date().toISOString()
       };
     } catch (error) {
-      console.error(`Agent '${agentName}' execution failed:`, error.message);
+      this.logger.error(`Agent '${agentName}' execution`, error);
       throw new Error(`Agent execution failed: ${agentName} - ${error.message}`);
     }
   }
@@ -131,15 +162,18 @@ class FlowEngine {
    * @returns {Array<Object>} Array of execution results
    */
   async executeParallel(agentNames, additionalContext = {}) {
+    this.logger.info(`Starting parallel execution of ${agentNames.length} agents`, agentNames);
+    
     const promises = agentNames.map(agentName => 
       this.executeAgent(agentName, additionalContext)
     );
 
     try {
       const results = await Promise.all(promises);
+      this.logger.info(`Parallel execution completed successfully`);
       return results;
     } catch (error) {
-      console.error('Parallel execution failed:', error.message);
+      this.logger.error('Parallel execution', error);
       throw error;
     }
   }
