@@ -32,6 +32,7 @@ class StoryDirector {
    * @param {Object} context.current_context - Full execution context
    * @param {number} context.step_index - Current step in flow
    * @param {Array} context.executed_results - Previous agent results
+   * @param {Array} context.available_agents - List of available agents
    * @returns {Object} { continue_flow: boolean, insert_agents: Array, reason: string, priority: string }
    */
   async evaluate(context) {
@@ -42,15 +43,34 @@ class StoryDirector {
     <current_step>{{step_index}}</current_step>
     <story_context>{{story_context}}</story_context>
     <recent_results>{{recent_results}}</recent_results>
+    <available_agents>{{available_agents}}</available_agents>
   </context>
   
   <instructions>
     Evaluate if the story flow needs additional agents at this decision point.
-    Consider:
-    - Character development needs
-    - Plot consistency requirements
-    - Memory/relationship updates
-    - World-building gaps
+    
+    **IMPORTANT**: You can ONLY use agents from the available_agents list. Do not invent or use agent names not in this list.
+    
+    **CRITICAL**: Be conservative. Only insert agents if:
+    1. Required information is completely missing (no characters when characters are needed)
+    2. Critical story elements are undefined (no world details when scene requires specific setting)
+    3. Agent results show obvious gaps that need addressing
+    
+    **AVOID** inserting agents if:
+    - Content already exists (characters are present, plot points exist)
+    - Previous agents have already handled the requirements
+    - The story can continue without additional processing
+    
+    Look at the story_context carefully:
+    - memory_retrieved: shows if memory was loaded
+    - scene_generated: shows if scene content exists
+    - dialogue_generated: shows if dialogue was created
+    - plot_updated: shows if plot was advanced
+    - characters: actual character data
+    - plot_points: actual plot data
+    
+    Available agents you can insert:
+    {{available_agents}}
     
     Return JSON with:
     {
@@ -66,7 +86,8 @@ class StoryDirector {
       decision_point: context.decision_point,
       step_index: context.step_index,
       story_context: this.formatContext(context.current_context),
-      recent_results: this.formatResults(context.executed_results)
+      recent_results: this.formatResults(context.executed_results),
+      available_agents: context.available_agents ? context.available_agents.join(', ') : 'No agents available'
     };
 
     const prompt = insertIntoTemplate(template, variables);
@@ -74,10 +95,8 @@ class StoryDirector {
     try {
       this.logger.info(`Story Director evaluating: ${context.decision_point}`);
       
-      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT4, {
-        temperature: 0.3,
-        maxTokens: 500,
-        systemPrompt: "You are a story director AI that makes decisions about narrative flow. Always respond with valid JSON."
+      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT5, {
+        systemPrompt: "You are a story director AI that makes conservative decisions about narrative flow. Only insert agents when absolutely necessary. If agents have already run or content exists, avoid duplicating work. Always respond with valid JSON."
       });
 
       const result = this.parseDirectorResponse(response);
@@ -128,8 +147,12 @@ class StoryDirector {
       story_id: context.story_id,
       current_chapter: context.current_chapter,
       last_agent: context.last_agent,
-      characters: context.characters || [],
-      plot_points: context.plot_points || []
+      characters: context.characters || context['memory-retriever_result']?.characters || [],
+      plot_points: context.plot_points || context['memory-retriever_result']?.plot_points || [],
+      memory_retrieved: !!context['memory-retriever_result'],
+      scene_generated: !!context['generate-scene_result'],
+      dialogue_generated: !!context['generate-dialogue_result'],
+      plot_updated: !!context['update-plot_result']
     };
     
     return JSON.stringify(relevant, null, 2);

@@ -94,9 +94,29 @@ class MemoryUpdater {
         updates.new_items++;
       }
 
-      // Store generated chapters
+      // Store generated chapters (holistic generation)
       if (context['generate-chapter_result']) {
         const chapter = context['generate-chapter_result'];
+        const chapterKey = `story:${storyId}:chapter:${chapter.chapter_number}`;
+        await redisService.set(chapterKey, chapter);
+        updates.new_items++;
+
+        // Update story metadata with chapter info
+        const metaKey = `story:${storyId}:metadata`;
+        const existingMeta = await redisService.get(metaKey) || {};
+        const updatedMeta = {
+          ...existingMeta,
+          last_chapter: chapter.chapter_number,
+          total_chapters: Math.max(existingMeta.total_chapters || 0, parseInt(chapter.chapter_number)),
+          last_updated: new Date().toISOString()
+        };
+        await redisService.set(metaKey, updatedMeta);
+        updates.updated_items++;
+      }
+
+      // Store compiled chapters (compilation generation)
+      if (context['compile-chapter_result']) {
+        const chapter = context['compile-chapter_result'];
         const chapterKey = `story:${storyId}:chapter:${chapter.chapter_number}`;
         await redisService.set(chapterKey, chapter);
         updates.new_items++;

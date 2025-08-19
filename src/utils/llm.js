@@ -2,8 +2,8 @@ const { OpenAI } = require('openai');
 require('dotenv').config();
 
 const AI_MODELS = {
-  OPENAI_GPT4: 'openai-gpt4',
-  OPENAI_GPT3_5: 'openai-gpt3.5',
+  OPENAI_GPT5: 'openai-gpt5',
+  OPENAI_GPT3_5: 'openai-gpt5-mini',
 };
 
 async function callOpenAI(message, model, options) {
@@ -15,7 +15,7 @@ async function callOpenAI(message, model, options) {
     apiKey: process.env.OPENAI_API_KEY
   });
 
-  const modelName = model === AI_MODELS.OPENAI_GPT4 ? 'gpt-4' : 'gpt-3.5-turbo';
+  const modelName = model === AI_MODELS.OPENAI_GPT5 ? 'gpt-5' : 'gpt-5-mini';
   
   const messages = [];
   if (options.systemPrompt) {
@@ -26,29 +26,25 @@ async function callOpenAI(message, model, options) {
   const response = await openai.chat.completions.create({
     model: modelName,
     messages,
-    temperature: options.temperature,
-    max_tokens: options.maxTokens
   });
 
   return response.choices[0].message.content;
 }
 
-async function messageLLM(message, model = AI_MODELS.OPENAI_GPT4, options = {}) {
+async function messageLLM(message, model = AI_MODELS.OPENAI_GPT5, options = {}) {
   if (!message || typeof message !== 'string') {
     throw new Error('Message must be a non-empty string');
   }
 
   const {
-    temperature = 0.7,
-    maxTokens = 1000,
     systemPrompt = null
   } = options;
 
   try {
     switch (model) {
-      case AI_MODELS.OPENAI_GPT4:
+      case AI_MODELS.OPENAI_GPT5:
       case AI_MODELS.OPENAI_GPT3_5:
-        return await callOpenAI(message, model, { temperature, maxTokens, systemPrompt });
+        return await callOpenAI(message, model, { systemPrompt });
       
       default:
         throw new Error(`Unsupported AI model: ${model}`);

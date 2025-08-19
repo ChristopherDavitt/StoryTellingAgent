@@ -72,9 +72,7 @@ class WorldBuilder {
       
       this.logger.info(`Building world details for: ${variables.current_location}`);
       
-      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT4, {
-        temperature: 0.7,
-        maxTokens: 800,
+      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT5, {
         systemPrompt: "You are a world-building expert creating rich, immersive story settings. Always respond with valid JSON."
       });
 

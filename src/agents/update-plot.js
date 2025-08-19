@@ -96,9 +96,7 @@ class UpdatePlot {
       
       this.logger.info(`Updating plot for chapter ${variables.current_chapter}`);
       
-      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT4, {
-        temperature: 0.7,
-        maxTokens: 1000,
+      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT5, {
         systemPrompt: "You are a story structure expert managing plot progression and narrative pacing. Always respond with valid JSON."
       });
 

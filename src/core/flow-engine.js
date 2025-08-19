@@ -86,7 +86,8 @@ class FlowEngine {
       decision_point: decisionPoint,
       current_context: this.executionContext,
       step_index: currentStepIndex,
-      executed_results: this.executionContext.results || []
+      executed_results: this.executionContext.results || [],
+      available_agents: this.agentRegistry.listAgents()
     };
 
     try {

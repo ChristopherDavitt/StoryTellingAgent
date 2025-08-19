@@ -8,12 +8,18 @@ const GenerateScene = require('./agents/generate-scene');
 const GenerateDialogue = require('./agents/generate-dialogue');
 const UpdatePlot = require('./agents/update-plot');
 const GenerateChapter = require('./agents/generate-chapter');
+const CompileChapter = require('./agents/compile-chapter');
 const CreateCharacter = require('./agents/create-character');
 const WorldBuilder = require('./agents/world-builder');
 const MemoryUpdater = require('./agents/memory-updater');
+const CharacterRelationship = require('./agents/character-relationship');
+const UpdateCharacter = require('./agents/update-character');
+const ContinuityChecker = require('./agents/continuity-checker');
+const CharacterManager = require('./agents/character-manager');
 const { CHAPTER_FLOW, STORY_INITIALIZATION_FLOW } = require('./flows/chapter-flow');
 const redisService = require('./services/redis-client');
 const chapterReader = require('./utils/chapter-reader');
+const StoryManager = require('./utils/story-manager');
 const readline = require('readline');
 async function main() {
   try {
@@ -39,9 +45,14 @@ async function main() {
     const generateDialogue = new GenerateDialogue();
     const updatePlot = new UpdatePlot();
     const generateChapter = new GenerateChapter();
+    const compileChapter = new CompileChapter();
     const createCharacter = new CreateCharacter();
     const worldBuilder = new WorldBuilder();
     const memoryUpdater = new MemoryUpdater();
+    const characterRelationship = new CharacterRelationship();
+    const updateCharacter = new UpdateCharacter();
+    const continuityChecker = new ContinuityChecker();
+    const characterManager = new CharacterManager();
     
     // Register all agents
     agentRegistry.registerAgent('story-director', storyDirector);
@@ -51,24 +62,52 @@ async function main() {
     agentRegistry.registerAgent('generate-dialogue', generateDialogue);
     agentRegistry.registerAgent('update-plot', updatePlot);
     agentRegistry.registerAgent('generate-chapter', generateChapter);
+    agentRegistry.registerAgent('compile-chapter', compileChapter);
     agentRegistry.registerAgent('create-character', createCharacter);
     agentRegistry.registerAgent('world-builder', worldBuilder);
     agentRegistry.registerAgent('memory-updater', memoryUpdater);
+    agentRegistry.registerAgent('character-relationship', characterRelationship);
+    agentRegistry.registerAgent('update-character', updateCharacter);
+    agentRegistry.registerAgent('continuity-checker', continuityChecker);
+    agentRegistry.registerAgent('character-manager', characterManager);
     
     logger.info('✅ Core components initialized');
     logger.info(`📋 Available flows: ${Object.keys({ CHAPTER_FLOW, STORY_INITIALIZATION_FLOW }).join(', ')}`);
     logger.info(`🤖 Registered ${agentRegistry.listAgents().length} agents: ${agentRegistry.listAgents().join(', ')}`);
     
-    // Example: Run a basic flow with mock data
-    logger.info('🎮 Running demo story initialization...');
-    const result = await flowEngine.executeFlow(STORY_INITIALIZATION_FLOW, {
-      user_prompt: "Tell me a story about a brave knight searching for a lost dragon",
-      story_id: "demo_story_001",
-      current_chapter: "1"
-    });
+    // Interactive story selection
+    const storyManager = new StoryManager();
+    const storyChoice = await storyManager.selectStoryOption();
     
-    logger.info('✨ Demo story completed successfully!');
-    logger.info('🎯 StoryTelling AI Bot ready for story generation');
+    if (storyChoice.action === 'exit') {
+      logger.info('👋 Goodbye!');
+      storyManager.close();
+      return;
+    }
+    
+    let result;
+    
+    if (storyChoice.action === 'new_story') {
+      // Start new story with STORY_INITIALIZATION_FLOW
+      logger.info(`🎮 Starting new story: "${storyChoice.story_prompt}"`);
+      result = await flowEngine.executeFlow(STORY_INITIALIZATION_FLOW, {
+        user_prompt: storyChoice.story_prompt,
+        story_id: storyChoice.story_id,
+        current_chapter: "1"
+      });
+      logger.info(`✨ New story "${storyChoice.story_id}" created successfully!`);
+      
+    } else if (storyChoice.action === 'continue_story') {
+      // Continue existing story with CHAPTER_FLOW
+      logger.info(`📖 Continuing story: "${storyChoice.story_metadata.title}"`);
+      const storyContext = await storyManager.getStoryContext(storyChoice.story_id);
+      
+      result = await flowEngine.executeFlow(CHAPTER_FLOW, storyContext);
+      logger.info(`✨ Chapter ${storyChoice.next_chapter} completed successfully!`);
+    }
+    
+    storyManager.close();
+    logger.info('🎯 StoryTelling AI Bot session completed');
     
   } catch (error) {
     logger.error('Main application startup', error);

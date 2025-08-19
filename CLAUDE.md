@@ -45,7 +45,6 @@ StoryTellingAI/
 │   ├── flows/           # Flow definitions and orchestration
 │   ├── models/          # Data schemas and types (Zod)
 │   ├── services/        # External services (Redis, AI APIs)
-│   ├── templates/       # XML prompt templates
 │   ├── utils/           # Helper functions and utilities
 │   └── index.js         # Main entry point
 ├── package.json         # Project configuration and dependencies
@@ -58,7 +57,6 @@ StoryTellingAI/
 - **`flows/`** - Flow definitions that chain agents together
 - **`models/`** - Zod schemas for data validation and type safety
 - **`services/`** - Redis client, AI API clients, external integrations
-- **`templates/`** - XML prompt templates for each agent type
 - **`utils/`** - Shared utility functions and helpers
 
 ## Architecture Guidelines

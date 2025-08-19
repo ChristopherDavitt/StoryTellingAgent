@@ -60,9 +60,7 @@ class CreateCharacter {
       
       this.logger.info(`Creating new character for ${variables.genre} story`);
       
-      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT4, {
-        temperature: 0.8,
-        maxTokens: 600,
+      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT5, {
         systemPrompt: "You are a character designer creating memorable story characters. Always respond with valid JSON."
       });
 

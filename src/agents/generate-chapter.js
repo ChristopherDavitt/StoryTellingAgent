@@ -107,9 +107,7 @@ class GenerateChapter {
       
       this.logger.info('Generating chapter content with AI');
       
-      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT4, {
-        temperature: 0.8,
-        maxTokens: 1500,
+      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT5, {
         systemPrompt: "You are a skilled fiction writer creating engaging narrative chapters. Focus on immersive storytelling, character development, and compelling prose. Follow the XML instructions exactly and always respond with valid JSON only."
       });
 

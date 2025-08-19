@@ -89,9 +89,7 @@ class StoryInitializer {
       
       this.logger.info(`Initializing story from prompt: "${context.user_prompt}"`);
       
-      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT4, {
-        temperature: 0.8,
-        maxTokens: 800,
+      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT5, {
         systemPrompt: "You are a creative story architect. Create engaging story foundations. Always respond with valid JSON."
       });
 

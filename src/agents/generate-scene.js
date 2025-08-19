@@ -2,6 +2,7 @@ const { messageLLM, AI_MODELS } = require('../utils/llm');
 const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * Zod schema for scene generation response
@@ -110,9 +111,7 @@ class GenerateScene {
       
       this.logger.info(`Generating ${variables.scene_type} scene at ${variables.current_location}`);
       
-      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT4, {
-        temperature: 0.8,
-        maxTokens: 1200,
+      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT5, {
         systemPrompt: "You are a skilled fiction writer creating engaging narrative scenes. Focus on vivid descriptions and character development. Always respond with valid JSON."
       });
 
@@ -133,17 +132,22 @@ class GenerateScene {
    * @returns {Object} Validated scene data
    */
   parseScene(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
+    // Use robust JSON parser
+    const parsed = JSONParser.parseResponse(response, 'generate-scene');
+    
+    if (!parsed) {
+      this.logger.error('Failed to parse scene generation - using fallback');
+    } else {
+      // Validate with schema if parsing succeeded
+      try {
+        return SceneSchema.parse(parsed);
+      } catch (schemaError) {
+        this.logger.error('Scene data failed schema validation', schemaError);
+      }
+    }
       
-      const parsed = JSON.parse(jsonStr);
-      return SceneSchema.parse(parsed);
-    } catch (error) {
-      this.logger.error('Failed to parse scene generation', error);
-      
-      // Return basic fallback scene
-      return {
+    // Return basic fallback scene
+    return {
         scene_content: "The character moved through the space, taking in their surroundings. Something important was about to happen, they could feel it in the air. The next moment would change everything.",
         setting_details: {
           location: "unknown location",
@@ -162,7 +166,6 @@ class GenerateScene {
         scene_purpose: "transition and setup",
         tension_level: "medium"
       };
-    }
   }
 
   /**

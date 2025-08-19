@@ -107,9 +107,7 @@ class GenerateDialogue {
       
       this.logger.info(`Generating dialogue for ${variables.characters_present.split(',').length} characters`);
       
-      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT4, {
-        temperature: 0.9,
-        maxTokens: 1000,
+      const response = await messageLLM(prompt, AI_MODELS.OPENAI_GPT5, {
         systemPrompt: "You are a dialogue specialist creating authentic character conversations. Always respond with valid JSON."
       });
 

@@ -1,4 +1,5 @@
 const { logger } = require('../utils/logger');
+const redisService = require('../services/redis-client');
 
 /**
  * MemoryRetriever - Retrieves relevant story context from Redis
@@ -8,7 +9,6 @@ class MemoryRetriever {
   constructor(options = {}) {
     this.name = 'memory-retriever';
     this.logger = options.logger || logger;
-    this.redisClient = options.redisClient; // Will be injected when Redis is set up
   }
 
   /**
@@ -25,8 +25,8 @@ class MemoryRetriever {
     try {
       this.logger.info(`Retrieving ${retrievalType} memory for story: ${storyId}`);
 
-      // For now, return mock data until Redis is connected
-      if (!this.redisClient) {
+      // Check if Redis is connected
+      if (!redisService.isConnected) {
         this.logger.info('Redis not connected, using mock memory data');
         return this.getMockMemoryData(storyId, retrievalType);
       }
@@ -61,38 +61,55 @@ class MemoryRetriever {
 
     try {
       if (retrievalType === 'all' || retrievalType === 'characters') {
-        const characterKeys = await this.redisClient.keys(`story:${storyId}:characters:*`);
+        const characterKeys = await redisService.keys(`story:${storyId}:characters:*`);
         memoryData.characters = [];
         
         for (const key of characterKeys) {
-          const character = await this.redisClient.hGetAll(key);
-          memoryData.characters.push(character);
+          const character = await redisService.get(key);
+          if (character) {
+            memoryData.characters.push(character);
+          }
         }
       }
 
       if (retrievalType === 'all' || retrievalType === 'plot') {
-        const plotKeys = await this.redisClient.keys(`story:${storyId}:plot:*`);
+        const plotKeys = await redisService.keys(`story:${storyId}:plot:*`);
         memoryData.plot_points = [];
         
         for (const key of plotKeys) {
-          const plot = await this.redisClient.hGetAll(key);
-          memoryData.plot_points.push(plot);
+          const plot = await redisService.get(key);
+          if (plot) {
+            memoryData.plot_points.push(plot);
+          }
         }
       }
 
       if (retrievalType === 'all' || retrievalType === 'world') {
         const worldKey = `story:${storyId}:world`;
-        const worldData = await this.redisClient.hGetAll(worldKey);
-        memoryData.world_details = worldData;
+        const worldData = await redisService.get(worldKey);
+        if (worldData) {
+          memoryData.world_details = worldData;
+        }
       }
 
       if (retrievalType === 'all' || retrievalType === 'relationships') {
-        const relationshipKeys = await this.redisClient.keys(`story:${storyId}:relationships:*`);
+        const relationshipKeys = await redisService.keys(`story:${storyId}:relationships:*`);
         memoryData.relationships = [];
         
         for (const key of relationshipKeys) {
-          const relationship = await this.redisClient.hGetAll(key);
-          memoryData.relationships.push(relationship);
+          const relationship = await redisService.get(key);
+          if (relationship) {
+            memoryData.relationships.push(relationship);
+          }
+        }
+      }
+
+      // Also retrieve story metadata
+      if (retrievalType === 'all' || retrievalType === 'metadata') {
+        const metaKey = `story:${storyId}:metadata`;
+        const metadata = await redisService.get(metaKey);
+        if (metadata) {
+          memoryData.story_metadata = metadata;
         }
       }
 
@@ -179,14 +196,6 @@ class MemoryRetriever {
     return mockData;
   }
 
-  /**
-   * Set Redis client for memory operations
-   * @param {Object} redisClient - Connected Redis client
-   */
-  setRedisClient(redisClient) {
-    this.redisClient = redisClient;
-    this.logger.info('Redis client connected to memory retriever');
-  }
 }
 
 module.exports = MemoryRetriever;
