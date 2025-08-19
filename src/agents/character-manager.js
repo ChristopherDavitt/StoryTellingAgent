@@ -2,6 +2,7 @@ const { messageLLM, AI_MODELS } = require('../utils/llm');
 const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * Zod schema for character management decision
@@ -12,6 +13,7 @@ const CharacterManagementSchema = z.object({
   character_focus: z.string().optional(),
   character_needs: z.array(z.string()).default([]),
   story_impact: z.enum(['low', 'medium', 'high']),
+  phase_appropriateness: z.string(),
   recommendations: z.array(z.string()).default([])
 });
 
@@ -59,35 +61,75 @@ class CharacterManager {
     <plot_gaps>{{plot_gaps}}</plot_gaps>
   </story_analysis>
   
+  <story_structure_context>
+    <current_phase>{{current_phase}}</current_phase>
+    <phase_progress>{{phase_progress}}</phase_progress>
+    <story_momentum>{{story_momentum}}</story_momentum>
+    <tension_level>{{tension_level}}</tension_level>
+    <character_arc_status>{{character_arc_status}}</character_arc_status>
+    <phase_transition_proximity>{{phase_transition_proximity}}</phase_transition_proximity>
+  </story_structure_context>
+  
   <instructions>
-    Analyze the story context and determine the best character management approach:
+    Analyze character management needs based on BOTH story context AND structural phase:
     
-    **Decision Factors:**
-    1. **Character Density**: Are there enough characters for the story scope?
-    2. **Development Needs**: Do existing characters need more development?
-    3. **Plot Requirements**: Does the current scene/plot need new characters?
-    4. **Story Balance**: Is there a good balance of character types and relationships?
-    5. **Narrative Focus**: Would new characters help or dilute the narrative focus?
+    **STORY STRUCTURE CHARACTER GUIDELINES:**
     
-    **Guidelines:**
-    - Early chapters (1-3): Focus on developing main characters, minimal new introductions
-    - Mid chapters (4-8): Selective introduction of supporting characters as needed
-    - Late chapters (9+): Rarely introduce new characters unless plot-critical
-    - Small stories (1-3 characters): Focus on deep development of existing
-    - Large stories (4+ characters): Balance development with selective new introductions
+    **EXPOSITION** (Setup - {{current_phase}}):
+    - LIBERAL character creation allowed and encouraged
+    - Establish main cast, introduce key players
+    - Focus on character introductions and basic dynamics
+    - Build character foundation for story development
+    
+    **RISING ACTION** (Development):
+    - SELECTIVE character creation only when essential for plot
+    - Emphasize existing character development and relationship evolution
+    - New characters should complicate or enhance existing dynamics
+    - Focus on character growth through challenges
+    
+    **CLIMAX** (Peak Tension):
+    - NO new character creation unless absolutely plot-critical
+    - ALL focus on existing character dynamics and conflicts
+    - Character actions should resolve established arcs
+    - Maximize tension through existing relationships
+    
+    **FALLING ACTION** (Consequences):
+    - Generally NO new characters (story winding down)
+    - Focus on character consequences from climax
+    - Show character growth and change results
+    - Process emotional aftermath through existing cast
+    
+    **RESOLUTION** (Conclusion):
+    - NO new character introductions
+    - Complete character arc conclusions
+    - Show final character states and growth
+    - Tie up character relationship threads
+    
+    **CURRENT ANALYSIS:**
+    - Story Phase: {{current_phase}} ({{phase_progress}}% complete)
+    - Momentum: {{story_momentum}}
+    - Tension: {{tension_level}}
+    - Phase Transition: {{phase_transition_proximity}}% to next phase
+    
+    **DECISION LOGIC:**
+    1. Does current story phase allow character creation?
+    2. Are existing characters sufficient for phase requirements?
+    3. Do character arcs need development for current phase?
+    4. Would new characters serve or harm story structure?
     
     **Action Options:**
-    - "create_new": Introduce a new character (provide clear justification)
-    - "develop_existing": Focus on developing current characters (specify which ones)
-    - "no_action": Current character situation is adequate
+    - "create_new": Introduce new character (must justify against phase restrictions)
+    - "develop_existing": Focus on current character development (specify which aspects)
+    - "no_action": Character situation adequate for current phase
     
     Return JSON with this structure:
     {
       "action": "create_new/develop_existing/no_action",
-      "reasoning": "Clear explanation for the decision",
+      "reasoning": "Decision explanation including story phase considerations",
       "character_focus": "Which character(s) to focus on (if develop_existing)",
       "character_needs": ["specific character needs if creating new"],
       "story_impact": "low/medium/high",
+      "phase_appropriateness": "how this decision fits the current story phase",
       "recommendations": ["specific recommendations for character management"]
     }
   </instructions>
@@ -107,7 +149,13 @@ class CharacterManager {
       tension_level: this.getTensionLevel(context),
       recent_events: this.getRecentEvents(context),
       character_development_needs: this.getCharacterDevelopmentNeeds(context),
-      plot_gaps: this.getPlotGaps(context)
+      plot_gaps: this.getPlotGaps(context),
+      // Story structure variables
+      current_phase: context.structure_analysis?.current_phase || 'rising_action',
+      phase_progress: Math.round((context.structure_analysis?.phase_progress || 0.5) * 100) + '%',
+      story_momentum: context.structure_analysis?.story_momentum || 'building',
+      character_arc_status: this.formatCharacterArcStatus(context.structure_analysis?.character_arc_status || []),
+      phase_transition_proximity: Math.round((context.structure_analysis?.phase_transition_proximity || 0.3) * 100) + '%'
     };
 
     try {
@@ -136,23 +184,24 @@ class CharacterManager {
    * @returns {Object} Validated character management decision
    */
   parseCharacterManagement(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      
-      const parsed = JSON.parse(jsonStr);
-      return CharacterManagementSchema.parse(parsed);
-    } catch (error) {
-      this.logger.error('Failed to parse character management decision', error);
-      
-      // Return safe default
-      return {
-        action: 'develop_existing',
-        reasoning: 'Character management analysis failed, defaulting to developing existing characters',
-        story_impact: 'medium',
-        recommendations: ['Focus on current character development']
-      };
+    const parsed = JSONParser.parseResponse(response, 'character-manager');
+    
+    if (parsed) {
+      try {
+        return CharacterManagementSchema.parse(parsed);
+      } catch (schemaError) {
+        this.logger.error('Character management data failed schema validation', schemaError);
+      }
     }
+    
+    // Return safe default
+    return {
+      action: 'develop_existing',
+      reasoning: 'Character management analysis failed, defaulting to developing existing characters',
+      story_impact: 'medium',
+      phase_appropriateness: 'Default action appropriate for most story phases',
+      recommendations: ['Focus on current character development']
+    };
   }
 
   /**
@@ -364,6 +413,21 @@ class CharacterManager {
     }
     
     return 'No significant plot gaps identified';
+  }
+
+  /**
+   * Format character arc status for template
+   * @param {Array} characterArcs - Character arc status array
+   * @returns {string} Formatted character arc information
+   */
+  formatCharacterArcStatus(characterArcs) {
+    if (!characterArcs || characterArcs.length === 0) {
+      return 'No character arc status available';
+    }
+    
+    return characterArcs.map(arc => 
+      `${arc.character}: ${arc.arc_stage} stage, ${arc.growth_needed ? 'needs growth' : 'stable'}`
+    ).join('\n');
   }
 }
 

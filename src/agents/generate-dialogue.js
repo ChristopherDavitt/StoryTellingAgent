@@ -2,6 +2,7 @@ const { messageLLM, AI_MODELS } = require('../utils/llm');
 const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * Zod schema for dialogue generation response
@@ -128,33 +129,34 @@ class GenerateDialogue {
    * @returns {Object} Validated dialogue data
    */
   parseDialogue(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      
-      const parsed = JSON.parse(jsonStr);
-      return DialogueSchema.parse(parsed);
-    } catch (error) {
-      this.logger.error('Failed to parse dialogue generation', error);
-      
-      return {
-        dialogue_exchanges: [
-          {
-            character: "Speaker",
-            dialogue: "Something important needs to be discussed.",
-            emotion: "determined"
-          }
-        ],
-        narrative_beats: ["The characters exchanged meaningful glances."],
-        character_development: [
-          {
-            character: "Speaker",
-            development: "Shows determination to communicate"
-          }
-        ],
-        scene_impact: "Characters engage in meaningful dialogue"
-      };
+    const parsed = JSONParser.parseResponse(response, 'generate-dialogue');
+    
+    if (parsed) {
+      try {
+        return DialogueSchema.parse(parsed);
+      } catch (schemaError) {
+        this.logger.error('Dialogue data failed schema validation', schemaError);
+      }
     }
+    
+    // Return fallback dialogue
+    return {
+      dialogue_exchanges: [
+        {
+          character: "Speaker",
+          dialogue: "Something important needs to be discussed.",
+          emotion: "determined"
+        }
+      ],
+      narrative_beats: ["The characters exchanged meaningful glances."],
+      character_development: [
+        {
+          character: "Speaker",
+          development: "Shows determination to communicate"
+        }
+      ],
+      scene_impact: "Characters engage in meaningful dialogue"
+    };
   }
 
   /**

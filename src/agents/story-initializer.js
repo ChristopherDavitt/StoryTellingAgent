@@ -2,6 +2,7 @@ const { messageLLM, AI_MODELS } = require('../utils/llm');
 const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * Zod schema for story initialization response
@@ -110,34 +111,34 @@ class StoryInitializer {
    * @returns {Object} Validated story init data
    */
   parseStoryInit(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      
-      const parsed = JSON.parse(jsonStr);
-      return StoryInitSchema.parse(parsed);
-    } catch (error) {
-      this.logger.error('Failed to parse story initialization', error);
-      
-      // Return basic fallback
-      return {
-        title: "Untitled Story",
-        genre: "adventure",
-        setting: {
-          time_period: "modern day",
-          location: "unknown location",
-          atmosphere: "neutral"
-        },
-        main_character: {
-          name: "Hero",
-          role: "protagonist",
-          motivation: "to overcome challenges"
-        },
-        initial_conflict: "A challenge arises that must be overcome",
-        tone: "adventurous",
-        themes: ["courage", "growth"]
-      };
+    const parsed = JSONParser.parseResponse(response, 'story-initializer');
+    
+    if (parsed) {
+      try {
+        return StoryInitSchema.parse(parsed);
+      } catch (schemaError) {
+        this.logger.error('Story init data failed schema validation', schemaError);
+      }
     }
+    
+    // Return basic fallback
+    return {
+      title: "Untitled Story",
+      genre: "adventure",
+      setting: {
+        time_period: "modern day",
+        location: "unknown location",
+        atmosphere: "neutral"
+      },
+      main_character: {
+        name: "Hero",
+        role: "protagonist",
+        motivation: "to overcome challenges"
+      },
+      initial_conflict: "A challenge arises that must be overcome",
+      tone: "adventurous",
+      themes: ["courage", "growth"]
+    };
   }
 }
 

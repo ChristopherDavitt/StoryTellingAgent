@@ -2,6 +2,7 @@ const { messageLLM, AI_MODELS } = require('../utils/llm');
 const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * CreateCharacter - Generates new characters for the story
@@ -76,23 +77,24 @@ class CreateCharacter {
   }
 
   parseCharacter(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      return JSON.parse(jsonStr);
-    } catch (error) {
-      return {
-        name: "Character",
-        age: 25,
-        role: "supporting character",
-        personality: "helpful and loyal",
-        background: "has lived in this world their whole life",
-        motivation: "to help the protagonist",
-        appearance: "average height with kind eyes",
-        skills: ["local knowledge"],
-        relationships: {}
-      };
+    const parsed = JSONParser.parseResponse(response, 'create-character');
+    
+    if (parsed) {
+      return parsed;
     }
+    
+    // Return fallback character
+    return {
+      name: "Character",
+      age: 25,
+      role: "supporting character",
+      personality: "helpful and loyal",
+      background: "has lived in this world their whole life",
+      motivation: "to help the protagonist",
+      appearance: "average height with kind eyes",
+      skills: ["local knowledge"],
+      relationships: {}
+    };
   }
 
   formatExistingCharacters(characters) {

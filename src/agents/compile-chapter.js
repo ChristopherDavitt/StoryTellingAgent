@@ -3,6 +3,7 @@ const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
 const { ChapterSchema } = require('../models');
+const JSONParser = require('../utils/json-parser');
 
 // Schema for validating LLM response (partial chapter data)
 const ChapterResponseSchema = z.object({
@@ -142,25 +143,25 @@ class CompileChapter {
    * @returns {Object} Validated chapter data
    */
   parseChapter(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      
-      const parsed = JSON.parse(jsonStr);
-      return ChapterResponseSchema.parse(parsed);
-    } catch (error) {
-      this.logger.error('Failed to parse chapter compilation', error);
-      
-      // Return basic fallback
-      return {
-        title: "Compiled Chapter",
-        content: "The story continues as our characters navigate new challenges and developments in their journey.",
-        summary: "Chapter compilation could not be completed",
-        key_events: ["Story progression"],
-        character_development: ["Continued character growth"],
-        plot_advancement: "Story moves forward"
-      };
+    const parsed = JSONParser.parseResponse(response, 'compile-chapter');
+    
+    if (parsed) {
+      try {
+        return ChapterResponseSchema.parse(parsed);
+      } catch (schemaError) {
+        this.logger.error('Chapter compilation data failed schema validation', schemaError);
+      }
     }
+    
+    // Return basic fallback
+    return {
+      title: "Compiled Chapter",
+      content: "The story continues as our characters navigate new challenges and developments in their journey.",
+      summary: "Chapter compilation could not be completed",
+      key_events: ["Story progression"],
+      character_development: ["Continued character growth"],
+      plot_advancement: "Story moves forward"
+    };
   }
 
   /**

@@ -145,11 +145,15 @@ class StoryManager {
       console.log(`\n✅ Selected: ${selectedStory.title}`);
       console.log(`📖 Will continue from Chapter ${parseInt(selectedStory.last_chapter) + 1}`);
       
+      // Get user direction for the next chapter
+      const chapterPrompt = await this.promptForChapterDirection(selectedStory);
+      
       return {
         action: 'continue_story',
         story_id: selectedStory.story_id,
         story_metadata: selectedStory,
-        next_chapter: (parseInt(selectedStory.last_chapter) + 1).toString()
+        next_chapter: (parseInt(selectedStory.last_chapter) + 1).toString(),
+        user_prompt: chapterPrompt
       };
     } else {
       console.log('❌ Invalid selection. Please try again.');
@@ -224,15 +228,24 @@ class StoryManager {
    */
   async promptForNewStory() {
     console.log('\n✨ Starting a New Story!');
-    console.log('─'.repeat(30));
+    console.log('─'.repeat(50));
     
-    const storyPrompt = await this.promptUser('What story would you like me to tell? ');
+    console.log('\n💡 Examples of great story prompts:');
+    console.log('   • "A detective investigating a mysterious disappearance"');
+    console.log('   • "Two rival siblings who must work together to save their family"');
+    console.log('   • "A young wizard discovering they have forbidden magic"');
+    console.log('   • "A space explorer finding a lost civilization"');
+    console.log('   • "A chef who can taste emotions in food"');
+    console.log('\n📝 Your story can be any genre: fantasy, sci-fi, mystery, romance, adventure, etc.');
+    
+    const storyPrompt = await this.promptUser('\n📖 What story would you like me to tell? ');
     
     if (!storyPrompt.trim()) {
       console.log('❌ Story prompt cannot be empty. Please try again.');
       return await this.promptForNewStory();
     }
     
+    console.log(`\n🎯 Great! I'll create a story about: "${storyPrompt.trim()}"`);
     return storyPrompt.trim();
   }
 
@@ -292,6 +305,41 @@ class StoryManager {
       logger.error('Failed to get story context', error);
       throw error;
     }
+  }
+
+  /**
+   * Prompt user for chapter direction/continuation
+   * @param {Object} story - Selected story metadata
+   * @returns {string} User's prompt for next chapter
+   */
+  async promptForChapterDirection(story) {
+    console.log('\n' + '─'.repeat(50));
+    console.log('📝 CHAPTER DIRECTION');
+    console.log('─'.repeat(50));
+    console.log(`\n📖 Story: ${story.title}`);
+    console.log(`📄 Next Chapter: ${parseInt(story.last_chapter) + 1}`);
+    console.log(`🎭 Genre: ${story.genre || 'Unknown'}`);
+    
+    if (story.summary) {
+      console.log(`\n📝 Story Summary:`);
+      console.log(`   ${story.summary}`);
+    }
+    
+    console.log('\n💡 Examples of chapter directions:');
+    console.log('   • "Continue the story"');
+    console.log('   • "Have Sarah and Marcus finally confront each other"');
+    console.log('   • "Introduce a new character who brings trouble"');
+    console.log('   • "Focus on the mystery of the missing artifact"');
+    console.log('   • "Show what happens after the big revelation"');
+    
+    const prompt = await this.promptUser('\n🎬 What should happen in this chapter? ');
+    
+    if (!prompt.trim()) {
+      console.log('🤖 No specific direction given. Using "Continue the story"');
+      return 'Continue the story';
+    }
+    
+    return prompt.trim();
   }
 
   /**

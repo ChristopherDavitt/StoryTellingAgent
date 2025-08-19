@@ -2,6 +2,7 @@ const { messageLLM, AI_MODELS } = require('../utils/llm');
 const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * Zod schema for validating story director responses
@@ -12,7 +13,8 @@ const DirectorResponseSchema = z.object({
   insert_agents: z.array(z.string()).optional(),
   reason: z.string(),
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
-  next_decision_point: z.string().optional()
+  next_decision_point: z.string().optional(),
+  structure_guidance: z.string().optional()
 });
 
 /**
@@ -33,7 +35,8 @@ class StoryDirector {
    * @param {number} context.step_index - Current step in flow
    * @param {Array} context.executed_results - Previous agent results
    * @param {Array} context.available_agents - List of available agents
-   * @returns {Object} { continue_flow: boolean, insert_agents: Array, reason: string, priority: string }
+   * @param {Object} context.structure_analysis - Story structure analysis result
+   * @returns {Object} { continue_flow: boolean, insert_agents: Array, reason: string, priority: string, structure_guidance: string }
    */
   async evaluate(context) {
     const template = `
@@ -46,38 +49,67 @@ class StoryDirector {
     <available_agents>{{available_agents}}</available_agents>
   </context>
   
+  <story_structure_analysis>
+    <current_phase>{{current_phase}}</current_phase>
+    <phase_progress>{{phase_progress}}</phase_progress>
+    <story_momentum>{{story_momentum}}</story_momentum>
+    <tension_level>{{tension_level}}</tension_level>
+    <conflict_status>{{conflict_status}}</conflict_status>
+    <next_story_needs>{{next_story_needs}}</next_story_needs>
+    <phase_transition_proximity>{{phase_transition_proximity}}</phase_transition_proximity>
+  </story_structure_analysis>
+  
   <instructions>
-    Evaluate if the story flow needs additional agents at this decision point.
+    Evaluate story flow needs based on BOTH current context AND story structure phase:
     
-    **IMPORTANT**: You can ONLY use agents from the available_agents list. Do not invent or use agent names not in this list.
+    **STORY STRUCTURE GUIDANCE:**
     
-    **CRITICAL**: Be conservative. Only insert agents if:
-    1. Required information is completely missing (no characters when characters are needed)
-    2. Critical story elements are undefined (no world details when scene requires specific setting)
-    3. Agent results show obvious gaps that need addressing
+    **EXPOSITION** (Setup):
+    - Priority: World-building, character introductions, scene-builder
+    - Liberal use of create-character for establishing cast
+    - Focus on setting establishment and initial conflict introduction
     
-    **AVOID** inserting agents if:
-    - Content already exists (characters are present, plot points exist)
-    - Previous agents have already handled the requirements
-    - The story can continue without additional processing
+    **RISING ACTION** (Development):
+    - Priority: Character dynamics, relationship development, plot complications
+    - Selective character creation only when essential for plot
+    - Emphasize character-manager for relationship tracking
+    - Build tension through scene development
     
-    Look at the story_context carefully:
-    - memory_retrieved: shows if memory was loaded
-    - scene_generated: shows if scene content exists
-    - dialogue_generated: shows if dialogue was created
-    - plot_updated: shows if plot was advanced
-    - characters: actual character data
-    - plot_points: actual plot data
+    **CLIMAX** (Peak):
+    - Priority: Focus ALL energy on existing conflicts and characters
+    - NO new character creation unless absolutely plot-critical
+    - Minimize new elements, maximize existing element usage
+    - High tension scenes, dramatic confrontations
     
-    Available agents you can insert:
-    {{available_agents}}
+    **FALLING ACTION** (Consequences):
+    - Priority: Resolve subconflicts, show consequences of climax
+    - Character development showing impact of climax events
+    - Begin wrapping up loose ends
+    
+    **RESOLUTION** (Conclusion):
+    - Priority: Final character development, relationship conclusions
+    - Tie up all remaining plot threads
+    - NO new major elements introduced
+    
+    **DECISION LOGIC:**
+    Current Phase: {{current_phase}} ({{phase_progress}}% complete)
+    
+    Based on story structure analysis, determine what agents are needed:
+    1. Does current phase require specific types of agents?
+    2. Are we missing critical elements for this story phase?
+    3. Should we restrict certain agents based on story phase?
+    
+    **IMPORTANT**: You can ONLY use agents from the available_agents list.
+    
+    Available agents: {{available_agents}}
     
     Return JSON with:
     {
       "continue_flow": boolean,
       "insert_agents": ["agent-name", ...],
-      "reason": "explanation",
-      "priority": "low|medium|high"
+      "reason": "explanation including structure phase rationale",
+      "priority": "low|medium|high",
+      "structure_guidance": "guidance based on story phase for next steps"
     }
   </instructions>
 </story_director_evaluation>`;
@@ -87,7 +119,15 @@ class StoryDirector {
       step_index: context.step_index,
       story_context: this.formatContext(context.current_context),
       recent_results: this.formatResults(context.executed_results),
-      available_agents: context.available_agents ? context.available_agents.join(', ') : 'No agents available'
+      available_agents: context.available_agents ? context.available_agents.join(', ') : 'No agents available',
+      // Story structure variables
+      current_phase: context.structure_analysis?.current_phase || 'rising_action',
+      phase_progress: Math.round((context.structure_analysis?.phase_progress || 0.5) * 100) + '%',
+      story_momentum: context.structure_analysis?.story_momentum || 'building',
+      tension_level: context.structure_analysis?.tension_level || 'medium',
+      conflict_status: JSON.stringify(context.structure_analysis?.conflict_status || {}),
+      next_story_needs: context.structure_analysis?.next_story_needs?.join(', ') || 'Continue story development',
+      phase_transition_proximity: Math.round((context.structure_analysis?.phase_transition_proximity || 0.3) * 100) + '%'
     };
 
     const prompt = insertIntoTemplate(template, variables);
@@ -116,25 +156,25 @@ class StoryDirector {
    * @returns {Object} Validated director response object
    */
   parseDirectorResponse(response) {
-    try {
-      // Extract JSON from response if wrapped in text
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      
-      const parsed = JSON.parse(jsonStr);
-      return DirectorResponseSchema.parse(parsed);
-    } catch (error) {
-      this.logger.error('Failed to parse director response', error);
-      // Return safe default
-      const defaultResponse = {
-        continue_flow: true,
-        insert_agents: [],
-        reason: 'Failed to parse director response, continuing with default flow',
-        priority: 'medium'
-      };
-      this.logger.info('Using default director response', defaultResponse);
-      return defaultResponse;
+    const parsed = JSONParser.parseResponse(response, 'story-director');
+    
+    if (parsed) {
+      try {
+        return DirectorResponseSchema.parse(parsed);
+      } catch (schemaError) {
+        this.logger.error('Director response failed schema validation', schemaError);
+      }
     }
+    
+    // Return safe default
+    const defaultResponse = {
+      continue_flow: true,
+      insert_agents: [],
+      reason: 'Failed to parse director response, continuing with default flow',
+      priority: 'medium'
+    };
+    this.logger.info('Using default director response', defaultResponse);
+    return defaultResponse;
   }
 
   /**

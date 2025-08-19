@@ -56,7 +56,6 @@ tmp/
 temp/
 
 # AI model cache (if using local models)
-models/
 embeddings_cache/
 
 # Story data exports

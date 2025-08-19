@@ -3,6 +3,7 @@ const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
 const { CharacterSchema } = require('../models');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * Zod schema for character update response
@@ -142,23 +143,23 @@ class UpdateCharacter {
    * @returns {Object} Validated character update data
    */
   parseCharacterUpdate(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      
-      const parsed = JSON.parse(jsonStr);
-      return CharacterUpdateSchema.parse(parsed);
-    } catch (error) {
-      this.logger.error('Failed to parse character update', error);
-      
-      // Return basic fallback
-      return {
-        updated_characters: [],
-        character_developments: [],
-        growth_summary: "Character development analysis could not be completed",
-        development_impact: "minor"
-      };
+    const parsed = JSONParser.parseResponse(response, 'update-character');
+    
+    if (parsed) {
+      try {
+        return CharacterUpdateSchema.parse(parsed);
+      } catch (schemaError) {
+        this.logger.error('Character update data failed schema validation', schemaError);
+      }
     }
+    
+    // Return basic fallback
+    return {
+      updated_characters: [],
+      character_developments: [],
+      growth_summary: "Character development analysis could not be completed",
+      development_impact: "minor"
+    };
   }
 
   /**

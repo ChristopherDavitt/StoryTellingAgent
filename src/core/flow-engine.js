@@ -20,20 +20,42 @@ class FlowEngine {
   }
 
   /**
-   * Execute a complete flow definition with linear steps and decision points
-   * @param {Object} flowDefinition - Flow configuration with steps array
+   * Execute a complete flow definition - supports both step-based and intelligent flows
+   * @param {Object} flowDefinition - Flow configuration
    * @param {Object} initialContext - Starting context for the flow
    * @returns {Object} { results: Array, finalContext: Object }
    */
   async executeFlow(flowDefinition, initialContext = {}) {
     this.executionContext = { ...initialContext };
-    const results = [];
     const startTime = Date.now();
 
     // Log flow start
     this.logger.flowStart(flowDefinition.name || 'unknown-flow', initialContext);
 
     try {
+      // Handle intelligent flows with dedicated handler
+      if (flowDefinition.type === 'intelligent' && flowDefinition.handler) {
+        this.logger.info('Executing intelligent flow');
+        const IntelligentFlow = flowDefinition.handler;
+        const intelligentFlow = new IntelligentFlow();
+        
+        const result = await intelligentFlow.execute(this.executionContext);
+        
+        const executionTime = Date.now() - startTime;
+        this.logger.flowComplete(flowDefinition.name, executionTime, result.success);
+        
+        return {
+          success: result.success,
+          results: [result],
+          finalContext: result.updated_context,
+          executionTime,
+          flowType: 'intelligent',
+          flowSummary: intelligentFlow.getFlowSummary(result.updated_context)
+        };
+      }
+      
+      // Handle traditional step-based flows
+      const results = [];
       for (let i = 0; i < flowDefinition.steps.length; i++) {
         const step = flowDefinition.steps[i];
         
@@ -52,13 +74,15 @@ class FlowEngine {
         }
       }
 
-      const duration = Date.now() - startTime;
-      this.logger.flowEnd(flowDefinition.name || 'unknown-flow', this.executionContext, results);
-      this.logger.info(`Total execution time: ${duration}ms`);
+      const executionTime = Date.now() - startTime;
+      this.logger.flowComplete(flowDefinition.name || 'unknown-flow', executionTime, true);
 
       return {
+        success: true,
         results,
-        finalContext: this.executionContext
+        finalContext: this.executionContext,
+        executionTime,
+        flowType: 'step-based'
       };
     } catch (error) {
       this.logger.error(`Flow execution: ${flowDefinition.name}`, error);

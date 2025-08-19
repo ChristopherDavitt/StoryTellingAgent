@@ -1,6 +1,7 @@
 const { messageLLM, AI_MODELS } = require('../utils/llm');
 const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * WorldBuilder - Develops and expands story world details
@@ -88,33 +89,34 @@ class WorldBuilder {
   }
 
   parseWorldData(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      return JSON.parse(jsonStr);
-    } catch (error) {
-      return {
-        location_details: {
-          name: "The Setting",
-          description: "A place where stories unfold",
-          atmosphere: "mysterious and inviting",
-          key_features: ["ancient paths", "hidden secrets"]
-        },
-        environmental_elements: {
-          weather: "clear",
-          time_of_day: "afternoon",
-          sounds: "gentle breeze",
-          smells: "fresh air",
-          lighting: "natural daylight"
-        },
-        cultural_context: {
-          inhabitants: "travelers and locals",
-          customs: "friendly greetings",
-          history: "long-standing traditions"
-        },
-        story_hooks: ["mysterious paths lead to adventure"]
-      };
+    const parsed = JSONParser.parseResponse(response, 'world-builder');
+    
+    if (parsed) {
+      return parsed;
     }
+    
+    // Return fallback world data
+    return {
+      location_details: {
+        name: "The Setting",
+        description: "A place where stories unfold",
+        atmosphere: "mysterious and inviting",
+        key_features: ["ancient paths", "hidden secrets"]
+      },
+      environmental_elements: {
+        weather: "clear",
+        time_of_day: "afternoon",
+        sounds: "gentle breeze",
+        smells: "fresh air",
+        lighting: "natural daylight"
+      },
+      cultural_context: {
+        inhabitants: "travelers and locals",
+        customs: "friendly greetings",
+        history: "long-standing traditions"
+      },
+      story_hooks: ["mysterious paths lead to adventure"]
+    };
   }
 }
 

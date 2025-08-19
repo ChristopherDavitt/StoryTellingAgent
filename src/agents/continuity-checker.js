@@ -2,6 +2,7 @@ const { messageLLM, AI_MODELS } = require('../utils/llm');
 const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * Zod schema for continuity check response
@@ -142,24 +143,24 @@ class ContinuityChecker {
    * @returns {Object} Validated continuity check data
    */
   parseContinuityCheck(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      
-      const parsed = JSON.parse(jsonStr);
-      return ContinuityCheckSchema.parse(parsed);
-    } catch (error) {
-      this.logger.error('Failed to parse continuity check', error);
-      
-      // Return basic fallback
-      return {
-        consistency_score: 7.0,
-        continuity_issues: [],
-        consistency_strengths: ["Continuity analysis could not be completed"],
-        overall_assessment: "Continuity check failed to process - manual review recommended",
-        recommendations: ["Review story elements manually for consistency"]
-      };
+    const parsed = JSONParser.parseResponse(response, 'continuity-checker');
+    
+    if (parsed) {
+      try {
+        return ContinuityCheckSchema.parse(parsed);
+      } catch (schemaError) {
+        this.logger.error('Continuity check data failed schema validation', schemaError);
+      }
     }
+    
+    // Return basic fallback
+    return {
+      consistency_score: 7.0,
+      continuity_issues: [],
+      consistency_strengths: ["Continuity analysis could not be completed"],
+      overall_assessment: "Continuity check failed to process - manual review recommended",
+      recommendations: ["Review story elements manually for consistency"]
+    };
   }
 
   /**

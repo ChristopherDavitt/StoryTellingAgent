@@ -2,6 +2,7 @@ const { messageLLM, AI_MODELS } = require('../utils/llm');
 const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * Zod schema for plot update response
@@ -117,31 +118,32 @@ class UpdatePlot {
    * @returns {Object} Validated plot update data
    */
   parsePlotUpdate(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      
-      const parsed = JSON.parse(jsonStr);
-      return PlotUpdateSchema.parse(parsed);
-    } catch (error) {
-      this.logger.error('Failed to parse plot update', error);
-      
-      return {
-        new_plot_points: [
-          {
-            event: "Story continues to develop",
-            importance: "medium",
-            status: "developing",
-            chapter: "current"
-          }
-        ],
-        resolved_plot_points: [],
-        story_progression: "Story advances naturally",
-        next_story_beats: ["Character faces new challenge"],
-        tension_level: "medium",
-        pacing_notes: "Story maintains steady progression"
-      };
+    const parsed = JSONParser.parseResponse(response, 'update-plot');
+    
+    if (parsed) {
+      try {
+        return PlotUpdateSchema.parse(parsed);
+      } catch (schemaError) {
+        this.logger.error('Plot update data failed schema validation', schemaError);
+      }
     }
+    
+    // Return fallback plot update
+    return {
+      new_plot_points: [
+        {
+          event: "Story continues to develop",
+          importance: "medium",
+          status: "developing",
+          chapter: "current"
+        }
+      ],
+      resolved_plot_points: [],
+      story_progression: "Story advances naturally",
+      next_story_beats: ["Character faces new challenge"],
+      tension_level: "medium",
+      pacing_notes: "Story maintains steady progression"
+    };
   }
 
   /**

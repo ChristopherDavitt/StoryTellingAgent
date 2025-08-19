@@ -1,26 +1,42 @@
 /**
- * CHAPTER_FLOW - Standard chapter generation with hybrid linear/dynamic routing
+ * INTELLIGENT_CHAPTER_FLOW - Smart story structure-aware chapter generation
+ * 
+ * Flow: prompt-analyzer → story-structure-analyzer → story-director → 
+ *       [selected agents] → generate-chapter → memory-updater
+ * 
+ * Uses AI to analyze prompts and story structure to make intelligent decisions
+ * about which agents to run and when.
+ */
+const INTELLIGENT_CHAPTER_FLOW = {
+  name: 'intelligent-chapter-generation',
+  description: 'AI-driven chapter generation with story structure awareness',
+  type: 'intelligent',
+  handler: require('./intelligent-chapter-flow'),
+  supports_story_phases: true,
+  supports_prompt_analysis: true
+};
+
+/**
+ * LEGACY_CHAPTER_FLOW - Original chapter generation (kept for compatibility)
  * 
  * Flow: memory-retriever → [decision] → generate-scene → [decision] → 
  *       generate-dialogue → [decision] → update-plot → [decision] → compile-chapter
- * 
- * Each decision point allows the story director to insert additional agents
- * based on story context and narrative needs.
  */
-const CHAPTER_FLOW = {
-  name: 'chapter-generation',
-  description: 'Standard chapter generation flow with dynamic decision points and compilation',
+const LEGACY_CHAPTER_FLOW = {
+  name: 'legacy-chapter-generation',
+  description: 'Original chapter generation flow with decision points',
+  type: 'step-based',
   steps: [
-    'memory-retriever',     // Retrieve relevant story context from Redis
-    'DECISION_POINT_1',     // Evaluate initial context needs
-    'generate-scene',       // Create scene content
-    'DECISION_POINT_2',     // Check character development impact
-    'generate-dialogue',    // Generate character conversations
-    'DECISION_POINT_3',     // Evaluate relationship changes
-    'update-plot',          // Advance story plot points
-    'DECISION_POINT_4',     // Check for major story milestones
-    'compile-chapter',      // Compile final chapter from components
-    'memory-updater'        // Store compiled chapter in Redis
+    'memory-retriever',
+    'DECISION_POINT_1',
+    'generate-scene',
+    'DECISION_POINT_2', 
+    'generate-dialogue',
+    'DECISION_POINT_3',
+    'update-plot',
+    'DECISION_POINT_4',
+    'compile-chapter',
+    'memory-updater'
   ],
   decision_points: {
     'DECISION_POINT_1': {
@@ -28,8 +44,8 @@ const CHAPTER_FLOW = {
       potential_agents: ['world-builder', 'character-relationship', 'continuity-checker']
     },
     'DECISION_POINT_2': {
-      description: 'Check if scene introduces character development needs',
-      potential_agents: ['character-manager', 'update-character', 'character-relationship', 'conflict-generator']
+      description: 'Check if scene introduces character development needs', 
+      potential_agents: ['character-manager', 'update-character', 'character-relationship']
     },
     'DECISION_POINT_3': {
       description: 'Evaluate dialogue impact on character relationships',
@@ -37,7 +53,7 @@ const CHAPTER_FLOW = {
     },
     'DECISION_POINT_4': {
       description: 'Check for major plot progression or world changes',
-      potential_agents: ['world-builder', 'plot-twist', 'memory-updater', 'narrative-analyzer']
+      potential_agents: ['world-builder', 'memory-updater']
     }
   }
 };
@@ -81,7 +97,10 @@ const QUICK_CONTINUATION_FLOW = {
 };
 
 module.exports = {
-  CHAPTER_FLOW,
+  INTELLIGENT_CHAPTER_FLOW,
+  LEGACY_CHAPTER_FLOW,
   STORY_INITIALIZATION_FLOW,
-  QUICK_CONTINUATION_FLOW
+  QUICK_CONTINUATION_FLOW,
+  // Default export for backward compatibility
+  CHAPTER_FLOW: INTELLIGENT_CHAPTER_FLOW
 };

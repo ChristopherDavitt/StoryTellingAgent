@@ -3,6 +3,7 @@ const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
 const { RelationshipSchema } = require('../models');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * Zod schema for relationship analysis response
@@ -143,24 +144,24 @@ class CharacterRelationship {
    * @returns {Object} Validated relationship analysis
    */
   parseRelationshipAnalysis(response) {
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      const jsonStr = jsonMatch ? jsonMatch[0] : response;
-      
-      const parsed = JSON.parse(jsonStr);
-      return RelationshipAnalysisSchema.parse(parsed);
-    } catch (error) {
-      this.logger.error('Failed to parse relationship analysis', error);
-      
-      // Return basic fallback
-      return {
-        relationships: [],
-        new_relationships: [],
-        relationship_changes: [],
-        interaction_summary: "Character relationship analysis could not be completed",
-        emotional_impact: "medium"
-      };
+    const parsed = JSONParser.parseResponse(response, 'character-relationship');
+    
+    if (parsed) {
+      try {
+        return RelationshipAnalysisSchema.parse(parsed);
+      } catch (schemaError) {
+        this.logger.error('Relationship analysis data failed schema validation', schemaError);
+      }
     }
+    
+    // Return basic fallback
+    return {
+      relationships: [],
+      new_relationships: [],
+      relationship_changes: [],
+      interaction_summary: "Character relationship analysis could not be completed",
+      emotional_impact: "medium"
+    };
   }
 
   /**

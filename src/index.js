@@ -1,26 +1,24 @@
 const { logger } = require('./utils/logger');
 const AgentRegistry = require('./core/agent-registry');
 const FlowEngine = require('./core/flow-engine');
+// Core active agents
 const StoryDirector = require('./agents/story-director');
 const StoryInitializer = require('./agents/story-initializer');
 const MemoryRetriever = require('./agents/memory-retriever');
-const GenerateScene = require('./agents/generate-scene');
-const GenerateDialogue = require('./agents/generate-dialogue');
-const UpdatePlot = require('./agents/update-plot');
 const GenerateChapter = require('./agents/generate-chapter');
-const CompileChapter = require('./agents/compile-chapter');
 const CreateCharacter = require('./agents/create-character');
-const WorldBuilder = require('./agents/world-builder');
 const MemoryUpdater = require('./agents/memory-updater');
-const CharacterRelationship = require('./agents/character-relationship');
-const UpdateCharacter = require('./agents/update-character');
-const ContinuityChecker = require('./agents/continuity-checker');
 const CharacterManager = require('./agents/character-manager');
-const { CHAPTER_FLOW, STORY_INITIALIZATION_FLOW } = require('./flows/chapter-flow');
+// New intelligent agents
+const PromptAnalyzer = require('./agents/prompt-analyzer');
+const StoryStructureAnalyzer = require('./agents/story-structure-analyzer');
+const SceneBuilder = require('./agents/scene-builder');
+const { INTELLIGENT_CHAPTER_FLOW, STORY_INITIALIZATION_FLOW } = require('./flows/chapter-flow');
 const redisService = require('./services/redis-client');
 const chapterReader = require('./utils/chapter-reader');
 const StoryManager = require('./utils/story-manager');
 const readline = require('readline');
+const WorldBuilder = require('./agents/world-builder');
 async function main() {
   try {
     logger.info('🚀 Starting StoryTelling AI Bot');
@@ -38,41 +36,35 @@ async function main() {
     const storyDirector = new StoryDirector();
     const flowEngine = new FlowEngine(agentRegistry, storyDirector);
     
-    // Initialize all agents
+    // Initialize core agents
     const storyInitializer = new StoryInitializer();
     const memoryRetriever = new MemoryRetriever();
-    const generateScene = new GenerateScene();
-    const generateDialogue = new GenerateDialogue();
-    const updatePlot = new UpdatePlot();
     const generateChapter = new GenerateChapter();
-    const compileChapter = new CompileChapter();
     const createCharacter = new CreateCharacter();
-    const worldBuilder = new WorldBuilder();
     const memoryUpdater = new MemoryUpdater();
-    const characterRelationship = new CharacterRelationship();
-    const updateCharacter = new UpdateCharacter();
-    const continuityChecker = new ContinuityChecker();
+    const worldBuilder = new WorldBuilder();
     const characterManager = new CharacterManager();
+    // Initialize intelligent agents
+    const promptAnalyzer = new PromptAnalyzer();
+    const storyStructureAnalyzer = new StoryStructureAnalyzer();
+    const sceneBuilder = new SceneBuilder();
     
-    // Register all agents
+    // Register core agents
     agentRegistry.registerAgent('story-director', storyDirector);
+    agentRegistry.registerAgent('world-builder', worldBuilder);
     agentRegistry.registerAgent('story-initializer', storyInitializer);
     agentRegistry.registerAgent('memory-retriever', memoryRetriever);
-    agentRegistry.registerAgent('generate-scene', generateScene);
-    agentRegistry.registerAgent('generate-dialogue', generateDialogue);
-    agentRegistry.registerAgent('update-plot', updatePlot);
     agentRegistry.registerAgent('generate-chapter', generateChapter);
-    agentRegistry.registerAgent('compile-chapter', compileChapter);
     agentRegistry.registerAgent('create-character', createCharacter);
-    agentRegistry.registerAgent('world-builder', worldBuilder);
     agentRegistry.registerAgent('memory-updater', memoryUpdater);
-    agentRegistry.registerAgent('character-relationship', characterRelationship);
-    agentRegistry.registerAgent('update-character', updateCharacter);
-    agentRegistry.registerAgent('continuity-checker', continuityChecker);
     agentRegistry.registerAgent('character-manager', characterManager);
+    // Register intelligent agents
+    agentRegistry.registerAgent('prompt-analyzer', promptAnalyzer);
+    agentRegistry.registerAgent('story-structure-analyzer', storyStructureAnalyzer);
+    agentRegistry.registerAgent('scene-builder', sceneBuilder);
     
     logger.info('✅ Core components initialized');
-    logger.info(`📋 Available flows: ${Object.keys({ CHAPTER_FLOW, STORY_INITIALIZATION_FLOW }).join(', ')}`);
+    logger.info(`📋 Available flows: ${Object.keys({ INTELLIGENT_CHAPTER_FLOW, STORY_INITIALIZATION_FLOW }).join(', ')}`);
     logger.info(`🤖 Registered ${agentRegistry.listAgents().length} agents: ${agentRegistry.listAgents().join(', ')}`);
     
     // Interactive story selection
@@ -98,11 +90,16 @@ async function main() {
       logger.info(`✨ New story "${storyChoice.story_id}" created successfully!`);
       
     } else if (storyChoice.action === 'continue_story') {
-      // Continue existing story with CHAPTER_FLOW
+      // Continue existing story with INTELLIGENT_CHAPTER_FLOW
       logger.info(`📖 Continuing story: "${storyChoice.story_metadata.title}"`);
+      logger.info(`🎬 User direction: "${storyChoice.user_prompt}"`);
       const storyContext = await storyManager.getStoryContext(storyChoice.story_id);
       
-      result = await flowEngine.executeFlow(CHAPTER_FLOW, storyContext);
+      // Add user prompt to context for intelligent flow
+      storyContext.user_prompt = storyChoice.user_prompt;
+      storyContext.current_chapter = storyChoice.next_chapter;
+      
+      result = await flowEngine.executeFlow(INTELLIGENT_CHAPTER_FLOW, storyContext);
       logger.info(`✨ Chapter ${storyChoice.next_chapter} completed successfully!`);
     }
     

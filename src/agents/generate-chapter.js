@@ -3,6 +3,7 @@ const { insertIntoTemplate } = require('../utils/template');
 const { logger } = require('../utils/logger');
 const { z } = require('zod');
 const _ = require('lodash');
+const JSONParser = require('../utils/json-parser');
 
 /**
  * Zod schema for chapter generation response
@@ -43,6 +44,27 @@ class GenerateChapter {
     <tone>{{story_tone}}</tone>
   </story_foundation>
   
+  <story_structure_context>
+    <current_phase>{{current_phase}}</current_phase>
+    <phase_progress>{{phase_progress}}</phase_progress>
+    <story_momentum>{{story_momentum}}</story_momentum>
+    <tension_level>{{tension_level}}</tension_level>
+    <conflict_status>{{conflict_status}}</conflict_status>
+    <phase_guidance>{{phase_guidance}}</phase_guidance>
+  </story_structure_context>
+  
+  <user_direction>
+    <user_prompt>{{user_prompt}}</user_prompt>
+    <prompt_intent>{{prompt_intent}}</prompt_intent>
+    <creative_freedom>{{creative_freedom}}</creative_freedom>
+  </user_direction>
+  
+  <scene_context>
+    <scene_setting>{{scene_setting}}</scene_setting>
+    <environmental_details>{{environmental_details}}</environmental_details>
+    <scene_mood>{{scene_mood}}</scene_mood>
+  </scene_context>
+  
   <character_details>
     {{character_details}}
   </character_details>
@@ -53,19 +75,62 @@ class GenerateChapter {
   
   <chapter_requirements>
     <chapter_number>{{chapter_number}}</chapter_number>
-    <target_length>500-800 words</target_length>
-    <scene_content>{{scene_content}}</scene_content>
+    <target_length>{{target_length}}</target_length>
     <previous_context>{{previous_context}}</previous_context>
   </chapter_requirements>
   
   <instructions>
-    Write a compelling chapter that:
-    1. Continues the story naturally from the previous context
-    2. Develops characters and relationships through actions and dialogue
-    3. Advances the plot meaningfully
-    4. Uses vivid, immersive prose appropriate to the genre and tone
-    5. Maintains narrative tension and pacing
-    6. Ends with a hook or transition that leads to the next chapter
+    Write a compelling chapter that follows both USER DIRECTION and STORY STRUCTURE requirements:
+    
+    **USER PROMPT INTEGRATION:**
+    - Fulfill the user's specific request: {{user_prompt}}
+    - Honor their creative intent: {{prompt_intent}}
+    - Use appropriate creative freedom level: {{creative_freedom}}
+    
+    **STORY STRUCTURE GUIDANCE:**
+    Current Phase: {{current_phase}} ({{phase_progress}}% complete)
+    
+    **EXPOSITION** (Setup):
+    - Introduce world details, establish characters, build foundation
+    - Focus on world-building and character introductions
+    - Set up conflicts and establish stakes
+    - Rich descriptive prose, slower pacing for establishment
+    
+    **RISING ACTION** (Development):
+    - Escalate conflicts, develop complications
+    - Deepen character relationships and dynamics
+    - Build tension progressively toward climax
+    - Balance action with character development
+    
+    **CLIMAX** (Peak):
+    - Maximum tension and conflict confrontation
+    - Characters face their greatest challenges
+    - Decisive moments and turning points
+    - Intense, focused writing with high stakes
+    
+    **FALLING ACTION** (Consequences):
+    - Show immediate aftermath of climax
+    - Characters process what happened
+    - Begin resolving subplots and complications
+    - Reflective tone showing change/growth
+    
+    **RESOLUTION** (Conclusion):
+    - Tie up remaining loose ends
+    - Show character growth and final states
+    - Provide satisfying closure
+    - Establish new equilibrium
+    
+    **CHAPTER WRITING REQUIREMENTS:**
+    1. Honor the story phase requirements for {{current_phase}}
+    2. Integrate user direction naturally into phase-appropriate narrative
+    3. Use scene context and environmental details provided
+    4. Develop characters through actions, dialogue, and internal experience
+    5. Maintain genre conventions and established tone
+    6. Create vivid, immersive prose with sensory details
+    7. End with appropriate transition for story phase
+    
+    **TARGET LENGTH:** {{target_length}} words
+    **TENSION LEVEL:** Aim for {{tension_level}} tension appropriate to {{current_phase}}
     
     Write in third person past tense with rich descriptions and natural dialogue.
     
@@ -74,16 +139,15 @@ class GenerateChapter {
     - ALL content must be on SINGLE LINES (no literal line breaks in strings)
     - Use \\n for paragraph breaks within content strings
     - Use \\" for quotes within strings
-    - NO line breaks anywhere inside string values
     
-    Return JSON with this exact structure:
+    Return JSON with this structure:
     {
-      "title": "Chapter title that captures the essence",
-      "content": "The complete chapter narrative with \\n\\n for paragraph breaks and \\"quoted dialogue\\" properly escaped",
-      "summary": "Brief summary of what happens in this chapter",
-      "key_events": ["event 1", "event 2", "event 3"],
-      "character_development": ["character growth or revelation"],
-      "plot_advancement": "How this chapter advances the overall story"
+      "title": "Chapter title that captures both user intent and story phase",
+      "content": "Complete chapter narrative with \\n\\n for paragraph breaks and \\"dialogue\\" properly escaped",
+      "summary": "What happens in this chapter, honoring both user prompt and structure needs",
+      "key_events": ["significant events that occurred"],
+      "character_development": ["how characters grow/change in this chapter"],
+      "plot_advancement": "How this chapter serves the {{current_phase}} phase progression"
     }
   </instructions>
 </chapter_generation>`;
@@ -95,10 +159,26 @@ class GenerateChapter {
       main_character: this.getMainCharacter(context),
       initial_conflict: this.getInitialConflict(context),
       story_tone: this.getStoryTone(context),
+      // Story structure context
+      current_phase: context.structure_analysis?.current_phase || 'rising_action',
+      phase_progress: Math.round((context.structure_analysis?.phase_progress || 0.5) * 100) + '%',
+      story_momentum: context.structure_analysis?.story_momentum || 'building',
+      tension_level: context.structure_analysis?.tension_level || 'medium',
+      conflict_status: JSON.stringify(context.structure_analysis?.conflict_status || {}),
+      phase_guidance: context.director_result?.structure_guidance || 'Follow standard story structure',
+      // User direction
+      user_prompt: context.user_prompt || 'Continue the story',
+      prompt_intent: context.prompt_analysis?.prompt_intent || 'continue_story',
+      creative_freedom: context.prompt_analysis?.creative_freedom_level || 'medium',
+      // Scene context
+      scene_setting: this.formatSceneSetting(context.scene_builder_result),
+      environmental_details: this.formatEnvironmentalDetails(context.scene_builder_result),
+      scene_mood: this.formatSceneMood(context.scene_builder_result),
+      // Existing context
       character_details: this.formatCharacterDetails(context),
       world_details: this.formatWorldDetails(context),
       chapter_number: context.current_chapter || '1',
-      scene_content: this.getSceneContent(context),
+      target_length: this.getTargetLength(context),
       previous_context: context.previous_chapter || 'This is the beginning of the story'
     };
 
@@ -138,62 +218,29 @@ class GenerateChapter {
    * @returns {Object} Validated chapter data
    */
   parseChapter(response) {
-    try {
-      // Try multiple JSON extraction methods
-      let jsonStr = '';
-      
-      // Method 1: Look for JSON block with proper braces
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        jsonStr = jsonMatch[0];
-      } else {
-        // Method 2: Look between ```json blocks
-        const codeBlockMatch = response.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/);
-        if (codeBlockMatch) {
-          jsonStr = codeBlockMatch[1];
-        } else {
-          // Method 3: Try the entire response
-          jsonStr = response.trim();
-        }
+    // Use robust JSON parser
+    const parsed = JSONParser.parseResponse(response, 'generate-chapter');
+    
+    if (parsed) {
+      try {
+        // Validate with schema
+        const validated = ChapterSchema.parse(parsed);
+        this.logger.info('Chapter JSON successfully parsed and validated');
+        return validated;
+      } catch (schemaError) {
+        this.logger.error('Chapter data failed schema validation', schemaError);
       }
-      
-      // Clean up common JSON issues
-      jsonStr = jsonStr
-        .replace(/[\u0000-\u001F\u007F-\u009F]/g, '') // Remove control characters
-        .replace(/\n/g, '\\n') // Escape actual newlines
-        .replace(/\r/g, '\\r') // Escape carriage returns
-        .replace(/\t/g, '\\t') // Escape tabs
-        .replace(/\\/g, '\\\\') // Escape backslashes (but not double-escaped ones)
-        .replace(/\\\\n/g, '\\n') // Fix double-escaped newlines
-        .replace(/\\\\r/g, '\\r') // Fix double-escaped carriage returns
-        .replace(/\\\\t/g, '\\t'); // Fix double-escaped tabs
-      
-      this.logger.info('Attempting to parse JSON response');
-      const parsed = JSON.parse(jsonStr);
-      
-      // Validate with schema
-      const validated = ChapterSchema.parse(parsed);
-      this.logger.info('Chapter JSON successfully parsed and validated');
-      return validated;
-      
-    } catch (parseError) {
-      this.logger.error('Failed to parse chapter generation', parseError);
-      this.logger.info('Raw response excerpt:', response.substring(0, 500) + '...');
-      
-      // Try to extract at least the content if JSON parsing fails
-      const contentMatch = response.match(/"content"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-      const titleMatch = response.match(/"title"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-      
-      return {
-        title: titleMatch ? titleMatch[1] : "Chapter 1: The Beginning",
-        content: contentMatch ? contentMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"') : 
-          "The story begins in an unknown place, where our protagonist faces the first challenge of their journey. As they stand at the threshold of adventure, uncertainty and possibility stretch out before them like an uncharted map. What lies ahead will test their courage, wisdom, and resolve in ways they cannot yet imagine.",
+    }
+    
+    // Return fallback chapter
+    return {
+        title: "Chapter 1: The Beginning",
+        content: "The story begins in an unknown place, where our protagonist faces the first challenge of their journey. As they stand at the threshold of adventure, uncertainty and possibility stretch out before them like an uncharted map. What lies ahead will test their courage, wisdom, and resolve in ways they cannot yet imagine.",
         summary: "The protagonist begins their journey",
         key_events: ["Story introduction", "Character establishment"],
         character_development: ["Initial character motivation revealed"],
         plot_advancement: "Sets up the main story conflict"
       };
-    }
   }
 
   /**
@@ -253,7 +300,7 @@ class GenerateChapter {
 
   /**
    * Extract initial conflict from context
-   * @param {Object} context - Story context  
+   * @param {Object} context - Story context
    * @returns {string} Initial conflict
    */
   getInitialConflict(context) {
@@ -328,6 +375,74 @@ class GenerateChapter {
   countWords(text) {
     if (!text || typeof text !== 'string') return 0;
     return text.trim().split(/\s+/).filter(word => word.length > 0).length;
+  }
+
+  /**
+   * Format scene setting from scene builder result
+   * @param {Object} sceneResult - Scene builder result
+   * @returns {string} Formatted scene setting
+   */
+  formatSceneSetting(sceneResult) {
+    if (!sceneResult?.scene_setting) {
+      return 'Scene setting to be determined in narrative';
+    }
+    
+    const setting = sceneResult.scene_setting;
+    return `Location: ${setting.location}, Time: ${setting.time_of_day}, Weather: ${setting.weather}, Atmosphere: ${setting.atmosphere}`;
+  }
+
+  /**
+   * Format environmental details from scene builder result
+   * @param {Object} sceneResult - Scene builder result  
+   * @returns {string} Formatted environmental details
+   */
+  formatEnvironmentalDetails(sceneResult) {
+    if (!sceneResult?.environmental_details) {
+      return 'Environmental details to be established in narrative';
+    }
+    
+    const env = sceneResult.environmental_details;
+    const details = [];
+    if (env.visual_elements?.length) details.push(`Visual: ${env.visual_elements.join(', ')}`);
+    if (env.sounds?.length) details.push(`Sounds: ${env.sounds.join(', ')}`);
+    if (env.smells?.length) details.push(`Smells: ${env.smells.join(', ')}`);
+    if (env.lighting) details.push(`Lighting: ${env.lighting}`);
+    
+    return details.length > 0 ? details.join(' | ') : 'Rich sensory details to be woven into narrative';
+  }
+
+  /**
+   * Format scene mood from scene builder result
+   * @param {Object} sceneResult - Scene builder result
+   * @returns {string} Formatted scene mood
+   */
+  formatSceneMood(sceneResult) {
+    if (!sceneResult?.scene_mood) {
+      return 'Scene mood to be established through narrative';
+    }
+    
+    const mood = sceneResult.scene_mood;
+    return `Emotional tone: ${mood.emotional_tone}, Tension: ${mood.tension_level}, Pacing: ${mood.pacing}, Intimacy: ${mood.intimacy}`;
+  }
+
+  /**
+   * Get target length based on story phase and context
+   * @param {Object} context - Execution context
+   * @returns {string} Target length description
+   */
+  getTargetLength(context) {
+    const phase = context.structure_analysis?.current_phase || 'rising_action';
+    
+    // Adjust length based on story phase
+    const phaseLengths = {
+      exposition: '600-1000',
+      rising_action: '800-1200', 
+      climax: '1000-1500',
+      falling_action: '600-1000',
+      resolution: '500-800'
+    };
+    
+    return phaseLengths[phase] || '800-1200';
   }
 }
 
