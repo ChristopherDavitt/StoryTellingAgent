@@ -45,7 +45,7 @@ const CHAPTER_FLOW = {
  * STORY_INITIALIZATION_FLOW - Linear flow for starting new stories
  * 
  * Flow: story-initializer → create-character → world-builder → 
- *       generate-themes → memory-updater → generate-chapter
+ *       memory-updater → generate-chapter
  * 
  * No decision points - executes all setup agents in sequence
  */
@@ -56,7 +56,6 @@ const STORY_INITIALIZATION_FLOW = {
     'story-initializer',  // Parse user prompt and create story foundation
     'create-character',   // Generate initial characters
     'world-builder',      // Establish setting and world details
-    'generate-themes',    // Identify story themes and tone
     'memory-updater',     // Store initial story elements in Redis
     'generate-chapter'    // Create first chapter
   ]

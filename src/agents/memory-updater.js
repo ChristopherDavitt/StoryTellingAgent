@@ -1,4 +1,5 @@
 const { logger } = require('../utils/logger');
+const redisService = require('../services/redis-client');
 
 /**
  * MemoryUpdater - Stores new story elements and updates in Redis
@@ -8,7 +9,6 @@ class MemoryUpdater {
   constructor(options = {}) {
     this.name = 'memory-updater';
     this.logger = options.logger || logger;
-    this.redisClient = options.redisClient; // Will be injected
   }
 
   /**
@@ -22,14 +22,14 @@ class MemoryUpdater {
     try {
       this.logger.info(`Updating memory for story: ${storyId}`);
       
-      if (!this.redisClient) {
+      if (!redisService.isConnected) {
         this.logger.info('Redis not connected, logging memory updates');
         return this.logMemoryUpdates(context);
       }
       
       const updates = await this.updateRedisMemory(context);
       
-      this.logger.info(`Memory updated: ${updates.updated_items} items`);
+      this.logger.info(`Memory updated: ${updates.updated_items} items, ${updates.new_items} new items`);
       
       return updates;
     } catch (error) {
@@ -48,61 +48,86 @@ class MemoryUpdater {
     const updates = { updated_items: 0, new_items: 0 };
     
     try {
-      // Update characters
-      if (context.characters) {
-        for (const character of context.characters) {
-          const key = `story:${storyId}:characters:${character.id || character.name}`;
-          await this.redisClient.hSet(key, character);
-          updates.updated_items++;
-        }
-      }
-      
-      // Update new characters from story initialization
-      if (context.main_character) {
-        const key = `story:${storyId}:characters:${context.main_character.name}`;
-        await this.redisClient.hSet(key, context.main_character);
-        updates.new_items++;
-      }
-      
-      // Update plot points
-      if (context.new_plot_points) {
-        for (const plot of context.new_plot_points) {
-          const plotId = `plot_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-          const key = `story:${storyId}:plot:${plotId}`;
-          await this.redisClient.hSet(key, { ...plot, id: plotId });
-          updates.new_items++;
-        }
-      }
-      
-      // Update world details
-      if (context.setting || context.world_details) {
-        const worldKey = `story:${storyId}:world`;
-        const worldData = context.setting || context.world_details;
-        await this.redisClient.hSet(worldKey, worldData);
-        updates.updated_items++;
-      }
-      
-      // Update story metadata
-      if (context.title || context.genre || context.themes) {
+      // Store story initialization data
+      if (context['story-initializer_result']) {
+        const initData = context['story-initializer_result'];
         const metaKey = `story:${storyId}:metadata`;
         const metadata = {
-          title: context.title,
-          genre: context.genre,
-          themes: JSON.stringify(context.themes || []),
+          title: initData.title,
+          genre: initData.genre,
+          themes: JSON.stringify(initData.themes || []),
+          tone: initData.tone,
+          initial_conflict: initData.initial_conflict,
           last_updated: new Date().toISOString()
         };
-        await this.redisClient.hSet(metaKey, metadata);
-        updates.updated_items++;
-      }
-      
-      // Update relationships if present
-      if (context.relationship_changes) {
-        for (const rel of context.relationship_changes) {
-          const relId = `rel_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-          const key = `story:${storyId}:relationships:${relId}`;
-          await this.redisClient.hSet(key, { ...rel, id: relId });
+        await redisService.set(metaKey, metadata);
+        updates.new_items++;
+
+        // Store main character
+        if (initData.main_character) {
+          const charKey = `story:${storyId}:characters:${initData.main_character.name}`;
+          await redisService.set(charKey, initData.main_character);
           updates.new_items++;
         }
+
+        // Store setting
+        if (initData.setting) {
+          const settingKey = `story:${storyId}:setting`;
+          await redisService.set(settingKey, initData.setting);
+          updates.new_items++;
+        }
+      }
+
+      // Store created characters
+      if (context['create-character_result']) {
+        const character = context['create-character_result'];
+        const charKey = `story:${storyId}:characters:${character.name}`;
+        await redisService.set(charKey, character);
+        updates.new_items++;
+      }
+
+      // Store world details
+      if (context['world-builder_result']) {
+        const worldData = context['world-builder_result'];
+        const worldKey = `story:${storyId}:world`;
+        await redisService.set(worldKey, worldData);
+        updates.new_items++;
+      }
+
+      // Store generated chapters
+      if (context['generate-chapter_result']) {
+        const chapter = context['generate-chapter_result'];
+        const chapterKey = `story:${storyId}:chapter:${chapter.chapter_number}`;
+        await redisService.set(chapterKey, chapter);
+        updates.new_items++;
+
+        // Update story metadata with chapter info
+        const metaKey = `story:${storyId}:metadata`;
+        const existingMeta = await redisService.get(metaKey) || {};
+        const updatedMeta = {
+          ...existingMeta,
+          last_chapter: chapter.chapter_number,
+          total_chapters: Math.max(existingMeta.total_chapters || 0, parseInt(chapter.chapter_number)),
+          last_updated: new Date().toISOString()
+        };
+        await redisService.set(metaKey, updatedMeta);
+        updates.updated_items++;
+      }
+
+      // Store plot updates
+      if (context['update-plot_result']) {
+        const plotUpdate = context['update-plot_result'];
+        const plotKey = `story:${storyId}:plot:latest`;
+        await redisService.set(plotKey, plotUpdate);
+        updates.updated_items++;
+      }
+
+      // Store scene content
+      if (context['generate-scene_result']) {
+        const scene = context['generate-scene_result'];
+        const sceneKey = `story:${storyId}:scenes:${Date.now()}`;
+        await redisService.set(sceneKey, scene);
+        updates.new_items++;
       }
       
       return updates;
@@ -148,14 +173,6 @@ class MemoryUpdater {
     return updates;
   }
 
-  /**
-   * Set Redis client for memory operations
-   * @param {Object} redisClient - Connected Redis client
-   */
-  setRedisClient(redisClient) {
-    this.redisClient = redisClient;
-    this.logger.info('Redis client connected to memory updater');
-  }
 }
 
 module.exports = MemoryUpdater;

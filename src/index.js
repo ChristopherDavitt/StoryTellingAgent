@@ -12,10 +12,20 @@ const CreateCharacter = require('./agents/create-character');
 const WorldBuilder = require('./agents/world-builder');
 const MemoryUpdater = require('./agents/memory-updater');
 const { CHAPTER_FLOW, STORY_INITIALIZATION_FLOW } = require('./flows/chapter-flow');
-
+const redisService = require('./services/redis-client');
+const chapterReader = require('./utils/chapter-reader');
+const readline = require('readline');
 async function main() {
   try {
     logger.info('🚀 Starting StoryTelling AI Bot');
+    
+    // Initialize Redis connection
+    await redisService.connect();
+    
+    // Test Redis connection
+    await redisService.set('test', 'StoryTelling AI Bot Connected');
+    const testResult = await redisService.get('test');
+    logger.info(`📡 Redis test: ${testResult}`);
     
     // Initialize core components
     const agentRegistry = new AgentRegistry();
@@ -67,13 +77,15 @@ async function main() {
 }
 
 // Handle graceful shutdown
-process.on('SIGINT', () => {
+process.on('SIGINT', async () => {
   logger.info('👋 Shutting down StoryTelling AI Bot');
+  await redisService.disconnect();
   process.exit(0);
 });
 
-process.on('SIGTERM', () => {
+process.on('SIGTERM', async () => {
   logger.info('👋 Shutting down StoryTelling AI Bot');
+  await redisService.disconnect();
   process.exit(0);
 });
 
